@@ -362,6 +362,7 @@ stablecode = [
         bias=False,
         mlp_class_name="LLaMAMLP",
         intermediate_size=6912,
+        rope_base=1000000,
     ),
 ]
 configs.extend(stablecode)

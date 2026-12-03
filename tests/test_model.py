@@ -714,13 +714,15 @@ def test_against_olmo2(model_name, device, dtype):
         ),
     ],
 )
-def test_against_original_stablelm_zephyr_3b(device, dtype):
+@pytest.mark.parametrize("model_name", ["stablelm-zephyr-3b", "stable-code-3b"])
+def test_against_original_stablelm_3b(model_name, device, dtype):
     torch.set_default_dtype(dtype)
 
     T = 5
-    ours_config = Config.from_name("stablelm-zephyr-3b", n_layer=2, n_head=16, n_embd=32, intermediate_size=86)
+    # head_size 32 so that rotary_percentage=0.25 still rotates 8 dims and rope_base is exercised
+    ours_config = Config.from_name(model_name, n_layer=2, n_head=4, n_embd=128, intermediate_size=86)
     theirs_config = AutoConfig.from_pretrained(
-        "stabilityai/stablelm-zephyr-3b",
+        f"stabilityai/{model_name}",
         trust_remote_code=True,
         num_hidden_layers=ours_config.n_layer,
         num_attention_heads=ours_config.n_head,
@@ -769,7 +771,8 @@ def test_against_original_gemma(model_name, device, dtype):
     torch.set_default_dtype(dtype)
 
     T = 5
-    ours_config = Config.from_name(model_name, n_layer=2, n_head=16, n_embd=32, intermediate_size=86)
+    # head_size 32 so that rotary_percentage=0.25 still rotates 8 dims and rope_base is exercised
+    ours_config = Config.from_name(model_name, n_layer=2, n_head=4, n_embd=128, intermediate_size=86)
     theirs_config = GemmaConfig(
         vocab_size=ours_config.padded_vocab_size,
         hidden_size=ours_config.n_embd,
