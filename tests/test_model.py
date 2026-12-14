@@ -289,6 +289,45 @@ def test_against_hf_llama_2_and_3(ours_kwargs, device, dtype):
 
 
 @torch.inference_mode()
+@pytest.mark.parametrize(
+    ("model_name", "rope_theta", "max_position_embeddings"),
+    [
+        # values from https://huggingface.co/codellama/<model_name>/blob/main/config.json
+        # the 70B Python and Instruct models were not long-context fine-tuned, unlike the 70B base model
+        ("CodeLlama-70b-hf", 1000000, 16384),
+        ("CodeLlama-70b-Python-hf", 10000, 4096),
+        ("CodeLlama-70b-Instruct-hf", 10000, 4096),
+    ],
+)
+def test_against_hf_codellama_70b(model_name, rope_theta, max_position_embeddings):
+    ours_config = Config.from_name(
+        model_name, padded_vocab_size=10000, n_layer=2, n_head=8, n_query_groups=2, n_embd=64, intermediate_size=86
+    )
+    theirs_config = LlamaConfig(
+        vocab_size=ours_config.padded_vocab_size,
+        hidden_size=ours_config.n_embd,
+        num_attention_heads=ours_config.n_head,
+        num_hidden_layers=ours_config.n_layer,
+        intermediate_size=ours_config.intermediate_size,
+        max_position_embeddings=max_position_embeddings,
+        rms_norm_eps=ours_config.norm_eps,
+        num_key_value_heads=ours_config.n_query_groups,
+        rope_theta=rope_theta,
+        attention_bias=ours_config.bias,
+    )
+    theirs_model = LlamaForCausalLM(theirs_config)
+    state_dict = {}
+    copy_weights_hf_llama(ours_config, {}, state_dict, theirs_model.state_dict())
+    ours_model = GPT(ours_config)
+    ours_model.load_state_dict(state_dict)
+
+    # positions far enough apart that the RoPE base matters
+    x = torch.randint(0, ours_config.padded_vocab_size, (1, 64), generator=torch.Generator().manual_seed(0))
+    torch.testing.assert_close(ours_model(x), theirs_model(x).logits)
+    assert ours_config.block_size == max_position_embeddings
+
+
+@torch.inference_mode()
 @pytest.mark.parametrize("model_name", ("phi-1_5", "phi-2"))
 @pytest.mark.parametrize(
     ("device", "dtype"),
