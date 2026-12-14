@@ -293,6 +293,39 @@ class CodeLlama(PromptStyle):
         return f"{b_inst} {prompt} {e_inst}"
 
 
+
+class CodeLlama70bInstruct(PromptStyle):
+    """CodeLlama-70b-Instruct uses its own turn format instead of the ``[INST]`` one of the smaller CodeLlama models.
+
+    https://huggingface.co/codellama/CodeLlama-70b-Instruct-hf/blob/main/tokenizer_config.json (``chat_template``)
+    """
+
+    def apply(self, prompt: str | list[dict[str, str]], *, sys_prompt: str | None = None, **kwargs: str) -> str:
+        if isinstance(prompt, str):
+            messages = [{"role": "user", "content": prompt}]
+            if sys_prompt:
+                messages.insert(0, {"role": "system", "content": sys_prompt})
+        elif isinstance(prompt, list):
+            messages = prompt
+        else:
+            raise ValueError(f"Unsupported prompt type: {type(prompt)}")
+
+        parts = []
+        for i, message in enumerate(messages):
+            if message["role"] not in ("system", "user", "assistant"):
+                raise ValueError(
+                    f"Unknown role: '{message['role']}'. Supported roles are 'assistant', 'user', and 'system'."
+                )
+            if i != 0 and message["role"] == "system":
+                raise ValueError("'system' role is only allowed at the beginning of the conversation list.")
+            parts.append(f"Source: {message['role']}\n\n {message['content'].strip()} <step> ")
+        parts.append("Source: assistant\nDestination: user\n\n ")
+        return "".join(parts)
+
+    def stop_tokens(self, tokenizer: "Tokenizer") -> tuple[list[int], ...]:
+        # the model ends each turn with `<step>`, see `eos_token_id` in its generation_config.json
+        return ([tokenizer.eos_id], [tokenizer.token_to_id("<step>")])
+
 class Phi1(PromptStyle):
     def apply(self, prompt: str, *, sys_prompt: str | None = None, **kwargs: str) -> str:
         return f"{prompt}\n\nAnswer:"
@@ -429,6 +462,7 @@ prompt_styles: dict[str, type[PromptStyle]] = {
     "platypus": Platypus,
     "stablecode": StableCode,
     "codellama": CodeLlama,
+    "codellama-70b-instruct": CodeLlama70bInstruct,
     "phi-1": Phi1,
     "phi-2": Phi2,
     "phi-3": Phi3,
@@ -476,6 +510,8 @@ def model_name_to_prompt_style(model_name: str) -> PromptStyle:
         return FreeWilly2()
     if re.search("Platypus", model_name):
         return Platypus()
+    if re.search("CodeLlama-70b-Instruct", model_name):
+        return CodeLlama70bInstruct()
     if re.search("CodeLlama|Mi[sx]tral.*Instruct", model_name):
         return CodeLlama()
     if re.search("phi-1", model_name):

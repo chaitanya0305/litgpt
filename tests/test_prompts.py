@@ -1,6 +1,8 @@
 # Copyright Lightning AI. Licensed under the Apache License 2.0, see LICENSE file.
 
 
+from unittest.mock import Mock
+
 import pytest
 import yaml
 
@@ -215,3 +217,35 @@ def test_phi4_reasoning_uses_well_formed_im_start_token():
     assert "<|im_start>" not in output
     assert output.startswith("<|im_start|>system<|im_sep|>")
     assert output.count("<|im_start|>") == 3
+
+
+def test_codellama_70b_instruct_matches_chat_template():
+    # Expected strings come from the `chat_template` in
+    # https://huggingface.co/codellama/CodeLlama-70b-Instruct-hf/blob/main/tokenizer_config.json
+    # without the leading "<s>", which the tokenizer adds as BOS.
+    style = PromptStyle.from_config(Config.from_name("CodeLlama-70b-Instruct-hf"))
+
+    assert style.apply("Write a function that reverses a string.") == (
+        "Source: user\n\n Write a function that reverses a string. <step> Source: assistant\nDestination: user\n\n "
+    )
+    assert style.apply("  Hi  ", sys_prompt="You are a coding assistant.") == (
+        "Source: system\n\n You are a coding assistant. <step> Source: user\n\n Hi <step> "
+        "Source: assistant\nDestination: user\n\n "
+    )
+    msgs = [
+        {"role": "system", "content": "S"},
+        {"role": "user", "content": "A"},
+        {"role": "assistant", "content": "B"},
+        {"role": "user", "content": "C"},
+    ]
+    assert style.apply(msgs) == (
+        "Source: system\n\n S <step> Source: user\n\n A <step> Source: assistant\n\n B <step> "
+        "Source: user\n\n C <step> Source: assistant\nDestination: user\n\n "
+    )
+
+    # the model ends its turn with `<step>` (id 32015), listed in `eos_token_id` of its generation_config.json
+    tokenizer = Mock(eos_id=2, token_to_id=Mock(side_effect={"<step>": 32015}.__getitem__))
+    assert [32015] in style.stop_tokens(tokenizer)
+
+    # the smaller CodeLlama Instruct models keep the [INST] format
+    assert PromptStyle.from_config(Config.from_name("CodeLlama-7b-Instruct-hf")).apply("Hi") == "[INST] Hi [/INST]"
