@@ -293,7 +293,6 @@ class CodeLlama(PromptStyle):
         return f"{b_inst} {prompt} {e_inst}"
 
 
-
 class CodeLlama70bInstruct(PromptStyle):
     """CodeLlama-70b-Instruct uses its own turn format instead of the ``[INST]`` one of the smaller CodeLlama models.
 
@@ -325,6 +324,7 @@ class CodeLlama70bInstruct(PromptStyle):
     def stop_tokens(self, tokenizer: "Tokenizer") -> tuple[list[int], ...]:
         # the model ends each turn with `<step>`, see `eos_token_id` in its generation_config.json
         return ([tokenizer.eos_id], [tokenizer.token_to_id("<step>")])
+
 
 class Phi1(PromptStyle):
     def apply(self, prompt: str, *, sys_prompt: str | None = None, **kwargs: str) -> str:
